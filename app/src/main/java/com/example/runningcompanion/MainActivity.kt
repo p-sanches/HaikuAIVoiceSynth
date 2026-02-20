@@ -417,7 +417,7 @@ fun RecordingScreen(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
                 Text(
-                    text = conversationLog.ifEmpty { "Start a conversation with your running companion..." },
+                    text = conversationLog.ifEmpty { "Start a conversation..." },
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier
                         .fillMaxSize()

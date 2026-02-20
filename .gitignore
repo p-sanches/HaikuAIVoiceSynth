@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Model and binary files
+*.onnx
+*.bin
+*.pt
+/model/

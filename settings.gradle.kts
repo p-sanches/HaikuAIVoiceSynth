@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RunningCompanion"
+rootProject.name = "HaikuAIVoiceSynth"
 include(":app")
