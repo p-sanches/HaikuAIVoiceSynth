@@ -20,6 +20,10 @@ class LlmHelper(private val context: Context) {
     var isReady = false
         private set
 
+    // Rolling conversation history (last N exchanges for continuity)
+    private val history = mutableListOf<Pair<String, String>>() // (userMessage, haikuResponse)
+    private val maxHistory = 3
+
     suspend fun initialize(): Boolean = withContext(Dispatchers.IO) {
         val modelFile = findModelFile()
         if (modelFile == null) {
@@ -59,8 +63,74 @@ class LlmHelper(private val context: Context) {
             return
         }
 
-        val prompt = "<start_of_turn>user\nWrite a haiku about rain<end_of_turn>\n<start_of_turn>model\nGentle morning rain\nPetals open to the light\nSpring has come again<end_of_turn>\n<start_of_turn>user\nWrite a haiku about $userMessage<end_of_turn>\n<start_of_turn>model\n"
-        partialResultCallback = onPartialResult
+        // Build prompt with rolling history for continuity
+        val prompt = buildString {
+            // Replay recent exchanges as prior turns
+            for ((prevUser, prevHaiku) in history) {
+                append("<start_of_turn>user\n$prevUser<end_of_turn>\n")
+                append("<start_of_turn>model\n$prevHaiku<end_of_turn>\n")
+            }
+            // Current turn
+            append("<start_of_turn>user\nRespond with a haiku about: $userMessage\n")
+            append("The haiku must use words and imagery from what I said. Be vivid and specific, not generic. ")
+            append("Output ONLY the three lines of the haiku, no introduction or commentary.<end_of_turn>\n")
+            append("<start_of_turn>model\n")
+        }
+
+        // Filter out preamble like "Sure, here's a haiku about..."
+        // Accumulate tokens until we see a newline, then check if it's a preamble line
+        var buffer = ""
+        var fullResponse = ""
+        var preambleStripped = false
+        partialResultCallback = { partial, done ->
+            buffer += partial
+            fullResponse += partial
+            if (!preambleStripped && !done) {
+                // Wait until we have enough to check for preamble
+                val newlineIdx = buffer.indexOf('\n')
+                if (newlineIdx >= 0) {
+                    val firstLine = buffer.substring(0, newlineIdx).trim().lowercase()
+                    val isPreamble = firstLine.startsWith("sure") ||
+                            firstLine.startsWith("here") ||
+                            firstLine.startsWith("of course") ||
+                            firstLine.contains("haiku about") ||
+                            firstLine.contains("haiku for")
+                    preambleStripped = true
+                    if (isPreamble) {
+                        // Drop the preamble line, forward the rest
+                        val rest = buffer.substring(newlineIdx + 1)
+                        buffer = ""
+                        if (rest.isNotEmpty()) onPartialResult(rest, false)
+                    } else {
+                        // Not a preamble, forward everything
+                        val fwd = buffer
+                        buffer = ""
+                        onPartialResult(fwd, false)
+                    }
+                }
+            } else {
+                // Already past preamble check, forward directly
+                val fwd = buffer
+                buffer = ""
+                onPartialResult(fwd, done)
+            }
+            // Flush remaining buffer on done
+            if (done && buffer.isNotEmpty()) {
+                if (!preambleStripped) {
+                    // Never saw a newline — just forward it all
+                    onPartialResult(buffer, true)
+                    buffer = ""
+                }
+            }
+            // Store in history when done
+            if (done) {
+                val haiku = fullResponse.trim()
+                if (haiku.isNotEmpty()) {
+                    history.add(Pair(userMessage, haiku))
+                    if (history.size > maxHistory) history.removeAt(0)
+                }
+            }
+        }
 
         try {
             llmInference!!.generateResponseAsync(prompt)

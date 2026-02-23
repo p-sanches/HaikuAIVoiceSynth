@@ -45,8 +45,8 @@ class GyroVoiceController(context: Context) : SensorEventListener {
         // Delay: gravity X maps 0–500ms
         private const val DELAY_MAX_MS = 500f
 
-        // Background brown noise: gyro magnitude maps volume 0.0–0.50
-        private const val NOISE_VOLUME_MAX = 0.50f
+        // Background brown noise: disabled (set >0 to re-enable)
+        private const val NOISE_VOLUME_MAX = 0.30f
 
         // Gravity range for mapping (m/s²) — 9.8 = fully tilted 90°
         private const val GRAVITY_RANGE = 9.8f
